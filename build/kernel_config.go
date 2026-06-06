@@ -23,18 +23,22 @@ import (
 	"android/soong/android"
 )
 
+//go:generate go run ../../../build/blueprint/gobtools/codegen
+
 var (
 	pctx = android.NewPackageContext("android/soong/kernel/configs")
 
+	assembleVintfCmd   = pctx.HostTool("assemble_vintf")
+	kconfigXmlFixupCmd = pctx.HostTool("kconfig_xml_fixup")
+
 	kconfigXmlFixupRule = pctx.AndroidStaticRule("kconfig_xml_fixup", blueprint.RuleParams{
-		Command:     `${kconfigXmlFixupCmd} --input ${in} --output-version ${outputVersion} --output-matrix ${out}`,
-		CommandDeps:  []string{"${kconfigXmlFixupCmd}"},
+		Command2:    blueprint.NewCommand(kconfigXmlFixupCmd, ` --input ${in} --output-version ${outputVersion} --output-matrix ${out}`),
 		Description: "kconfig_xml_fixup ${in}",
 	}, "outputVersion")
 
 	assembleVintfRule = pctx.AndroidStaticRule("assemble_vintf", blueprint.RuleParams{
-		Command:     `${assembleVintfCmd} ${flags} -i ${in} -o ${out}`,
-		CommandDeps:  []string{"${assembleVintfCmd}"},
+		Command2:    blueprint.NewCommand(assembleVintfCmd, ` ${flags} -i ${in} -o ${out}`),
+		CommandDepsTools: []blueprint.HostTool{android.Cat},
 		Description: "assemble_vintf -i ${in}",
 	}, "flags")
 )
@@ -61,9 +65,14 @@ type KernelConfigRule struct {
 	outputPath android.WritablePath
 }
 
+// @auto-generate: gob
+type KernelConfigInfo struct {
+	OutputPath android.Path
+}
+
+var KernelConfigInfoProvider = blueprint.NewProvider[KernelConfigInfo]()
+
 func init() {
-	pctx.HostBinToolVariable("assembleVintfCmd", "assemble_vintf")
-	pctx.HostBinToolVariable("kconfigXmlFixupCmd", "kconfig_xml_fixup")
 	android.RegisterModuleType("kernel_config", kernelConfigFactory)
 }
 
@@ -92,7 +101,7 @@ func (g *KernelConfigRule) DepsMutator(ctx android.BottomUpMutatorContext) {
 }
 
 func (g *KernelConfigRule) GenerateAndroidBuildActions(ctx android.ModuleContext) {
-	g.outputPath = android.PathForModuleOut(ctx, "matrix_" + g.Name() + ".xml")
+	g.outputPath = android.PathForModuleOut(ctx, "matrix_"+g.Name()+".xml")
 	genVersion := android.PathForModuleGen(ctx, "version.txt")
 	genConditionals := android.PathForModuleGen(ctx, "conditional.xml")
 	inputMeta := android.PathForModuleSrc(ctx, proptools.String(g.properties.Meta))
@@ -129,6 +138,10 @@ func (g *KernelConfigRule) GenerateAndroidBuildActions(ctx android.ModuleContext
 		Args: map[string]string{
 			"flags": kernelArg,
 		},
+	})
+
+	android.SetProvider(ctx, KernelConfigInfoProvider, KernelConfigInfo{
+		OutputPath: g.outputPath,
 	})
 
 }
