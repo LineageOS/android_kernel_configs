@@ -28,18 +28,18 @@ import (
 var (
 	pctx = android.NewPackageContext("android/soong/kernel/configs")
 
+	assembleVintfCmd   = pctx.HostTool("assemble_vintf")
+	kconfigXmlFixupCmd = pctx.HostTool("kconfig_xml_fixup")
+
 	kconfigXmlFixupRule = pctx.AndroidStaticRule("kconfig_xml_fixup", blueprint.RuleParams{
-		Command:         `${kconfigXmlFixupCmd} --input ${in} --output-version ${outputVersion} --output-matrix ${out}`,
-		CommandDeps:     []string{"${kconfigXmlFixupCmd}"},
-		Description:     "kconfig_xml_fixup ${in}",
-		SandboxDisabled: true,
+		Command2:    blueprint.NewCommand(kconfigXmlFixupCmd, ` --input ${in} --output-version ${outputVersion} --output-matrix ${out}`),
+		Description: "kconfig_xml_fixup ${in}",
 	}, "outputVersion")
 
 	assembleVintfRule = pctx.AndroidStaticRule("assemble_vintf", blueprint.RuleParams{
-		Command:         `${assembleVintfCmd} ${flags} -i ${in} -o ${out}`,
-		CommandDeps:     []string{"${assembleVintfCmd}"},
-		Description:     "assemble_vintf -i ${in}",
-		SandboxDisabled: true,
+		Command2:    blueprint.NewCommand(assembleVintfCmd, ` ${flags} -i ${in} -o ${out}`),
+		CommandDepsTools: []blueprint.HostTool{android.Cat},
+		Description: "assemble_vintf -i ${in}",
 	}, "flags")
 )
 
@@ -73,8 +73,6 @@ type KernelConfigInfo struct {
 var KernelConfigInfoProvider = blueprint.NewProvider[KernelConfigInfo]()
 
 func init() {
-	pctx.HostBinToolVariable("assembleVintfCmd", "assemble_vintf")
-	pctx.HostBinToolVariable("kconfigXmlFixupCmd", "kconfig_xml_fixup")
 	android.RegisterModuleType("kernel_config", kernelConfigFactory)
 }
 
